@@ -2,6 +2,7 @@ package com.easymusic.service.impl;
 
 import com.easymusic.entity.enums.MusicActionTypeEnum;
 import com.easymusic.entity.enums.PageSize;
+import com.easymusic.entity.enums.UserBehaviorTypeEnum;
 import com.easymusic.entity.po.MusicInfo;
 import com.easymusic.entity.po.MusicInfoAction;
 import com.easymusic.entity.query.MusicInfoActionQuery;
@@ -11,6 +12,7 @@ import com.easymusic.entity.vo.PaginationResultVO;
 import com.easymusic.mappers.MusicInfoActionMapper;
 import com.easymusic.mappers.MusicInfoMapper;
 import com.easymusic.service.MusicInfoActionService;
+import com.easymusic.service.UserBehaviorService;
 import com.easymusic.utils.StringTools;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
@@ -29,6 +31,9 @@ public class MusicInfoActionServiceImpl implements MusicInfoActionService {
 
     @Resource
     private MusicInfoMapper<MusicInfo, MusicInfoQuery> musicInfoMapper;
+
+    @Resource
+    private UserBehaviorService userBehaviorService;
 
     /**
      * 根据条件查询列表
@@ -174,5 +179,7 @@ public class MusicInfoActionServiceImpl implements MusicInfoActionService {
         musicInfoAction.setActionType(MusicActionTypeEnum.GOOD.getType());
         musicInfoAction.setUserId(userId);
         this.musicInfoActionMapper.insert(musicInfoAction);
+        // 记录点赞行为
+        userBehaviorService.recordBehavior(userId, musicId, UserBehaviorTypeEnum.LIKE.getType());
     }
 }

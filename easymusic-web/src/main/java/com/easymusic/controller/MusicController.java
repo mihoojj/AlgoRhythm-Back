@@ -10,9 +10,12 @@ import com.easymusic.entity.po.MusicInfo;
 import com.easymusic.entity.po.MusicInfoAction;
 import com.easymusic.entity.query.MusicInfoQuery;
 import com.easymusic.entity.vo.ResponseVO;
+import com.easymusic.entity.enums.UserBehaviorTypeEnum;
 import com.easymusic.service.MusicCreationService;
 import com.easymusic.service.MusicInfoActionService;
 import com.easymusic.service.MusicInfoService;
+import com.easymusic.service.RecommendService;
+import com.easymusic.service.UserBehaviorService;
 import jakarta.annotation.Resource;
 import jakarta.validation.constraints.NotEmpty;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -30,6 +33,12 @@ public class MusicController extends ABaseController {
 
     @Resource
     private MusicInfoActionService musicInfoActionService;
+
+    @Resource
+    private RecommendService recommendService;
+
+    @Resource
+    private UserBehaviorService userBehaviorService;
 
     @RequestMapping("/loadCommendMusic")
     public ResponseVO loadCommendMusic() {
@@ -83,7 +92,33 @@ public class MusicController extends ABaseController {
     @RequestMapping("/updatePlayCount")
     public ResponseVO updatePlayCount(@NotEmpty String musicId) {
         musicInfoService.updateMusicCount(musicId);
+        // 记录播放行为
+        TokenUserInfoDTO tokenUserInfoDTO = getTokenUserInfo(null);
+        if (tokenUserInfoDTO != null) {
+            userBehaviorService.recordBehavior(tokenUserInfoDTO.getUserId(), musicId, UserBehaviorTypeEnum.PLAY.getType());
+        }
         return getSuccessResponseVO(null);
+    }
+
+    /**
+     * 获取个性化推荐音乐
+     */
+    @RequestMapping("/loadRecommendMusic")
+    public ResponseVO loadRecommendMusic(Integer pageNo, Integer pageSize) {
+        TokenUserInfoDTO tokenUserInfoDTO = getTokenUserInfo(null);
+        if (tokenUserInfoDTO == null) {
+            // 未登录用户返回普通推荐
+            return loadCommendMusic();
+        }
+        return getSuccessResponseVO(recommendService.getRecommendations(tokenUserInfoDTO.getUserId(), pageNo, pageSize));
+    }
+
+    /**
+     * 获取相似音乐推荐
+     */
+    @RequestMapping("/loadSimilarMusic")
+    public ResponseVO loadSimilarMusic(@NotEmpty String musicId) {
+        return getSuccessResponseVO(recommendService.getSimilarMusic(musicId, 6));
     }
 
     @RequestMapping("/getCreation")

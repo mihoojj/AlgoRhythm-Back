@@ -37,6 +37,9 @@ public class ChatService {
     @Resource
     private MusicCreationService musicCreationService;
 
+    @Resource
+    private RagService ragService;
+
     @Value("${chat.session-timeout:2h}")
     private Duration sessionTimeout;
 
@@ -130,13 +133,26 @@ public class ChatService {
             }
         }
 
+        // RAG 检索增强：根据用户输入检索相关音乐知识
+        String enhancedSystemPrompt = SYSTEM_PROMPT;
+        try {
+            String ragContext = ragService.retrieveContext(userMessage);
+            if (ragContext != null && !ragContext.isEmpty()) {
+                enhancedSystemPrompt = SYSTEM_PROMPT + "\n\n## 参考音乐知识\n以下是与用户需求相关的专业音乐知识，请在回答中适当参考：\n" + ragContext;
+                log.info("RAG 检索增强已注入，上下文长度: {}", ragContext.length());
+            }
+        } catch (Exception e) {
+            log.warn("RAG 检索失败，使用原始 Prompt", e);
+        }
+
         // 调用 LLM
         AtomicReference<StringBuilder> fullResponse = new AtomicReference<>(new StringBuilder());
         AtomicReference<StringBuilder> jsonBuffer = new AtomicReference<>(new StringBuilder());
         AtomicBoolean inJsonBlock = new AtomicBoolean(false);
         AtomicBoolean jsonComplete = new AtomicBoolean(false);
 
-        return llmProvider.chatStream(sessionId, history, userMessage, SYSTEM_PROMPT)
+        final String finalSystemPrompt = enhancedSystemPrompt;
+        return llmProvider.chatStream(sessionId, history, userMessage, finalSystemPrompt)
                 .map(chunk -> {
                     // 检查是否是元数据
                     if (chunk.startsWith("[META]") && chunk.endsWith("[/META]")) {
@@ -222,6 +238,17 @@ public class ChatService {
         }
         if (prompt.length() == 0) {
             prompt.append("一首好听的音乐");
+        }
+
+        // RAG 增强：检索相关编曲知识注入 prompt
+        try {
+            String ragContext = ragService.retrieveContext(prompt.toString(), 2);
+            if (ragContext != null && !ragContext.isEmpty()) {
+                prompt.append("。参考编曲建议：").append(ragContext);
+                log.info("创作 Prompt 已通过 RAG 增强");
+            }
+        } catch (Exception e) {
+            log.warn("创作 RAG 增强失败，使用原始 prompt", e);
         }
 
         // 构建 MusicCreation 对象
